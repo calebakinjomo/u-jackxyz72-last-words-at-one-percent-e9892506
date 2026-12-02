@@ -47,9 +47,19 @@ def main():
         print("gate failed: %s" % reason, file=sys.stderr)
         return 1
     os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
-    with open(OUTPUT_PATH, "w", encoding="utf-8", newline="") as f:
+    # Atomic write: a reader never sees a half-written entry, and a
+    # crash mid-write leaves the previous file intact instead of a
+    # truncated one.
+    tmp_path = OUTPUT_PATH + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8", newline="") as f:
         f.write(ENTRY)
+    os.replace(tmp_path, OUTPUT_PATH)
+    # Deterministic re-read: the bytes on disk must be exactly the
+    # UTF-8 encoding of the gated entry — no stray newline, no drift.
     data = open(OUTPUT_PATH, "rb").read()
+    if data != ENTRY.encode("utf-8"):
+        print("verify failed: bytes on disk differ from entry", file=sys.stderr)
+        return 1
     print("entry: %s" % ENTRY)
     print("chars: %d" % len(ENTRY))
     print("bytes: %d" % len(data))
